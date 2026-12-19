@@ -3,6 +3,7 @@ import { Link, useOutletContext } from "react-router";
 import { updateSong } from "../lib/store.ts";
 import { DEFAULT_CHORD_COLOR } from "../lib/export.ts";
 import { isSectionHeader } from "../lib/lyrics.ts";
+import { transposeLines } from "../lib/chords.ts";
 import { newId } from "../lib/id.ts";
 import { ChordPopover } from "../components/ChordPopover.tsx";
 import { LineView, type ChordTarget } from "../components/LineView.tsx";
@@ -18,6 +19,8 @@ export const ChordsStep = () => {
   const measureRef = useRef<HTMLSpanElement>(null);
   const [charWidth, setCharWidth] = useState(0);
   const [editing, setEditing] = useState<ChordTarget | null>(null);
+  // Semitones moved since opening this page, so the change can be shown and undone.
+  const [transposed, setTransposed] = useState(0);
 
   // Click positions are converted to character columns, so we need the exact
   // rendered width of one monospace glyph.
@@ -47,6 +50,15 @@ export const ChordsStep = () => {
     setLineChords(lineId, (chords) =>
       chords.map((chord) => (chord.id === chordId ? { ...chord, position: Math.max(0, position) } : chord)),
     );
+
+  const transpose = (semitones: number) => {
+    if (semitones === 0) return;
+    setEditing(null);
+    updateSong(song.id, (s) => ({ ...s, lines: transposeLines(s.lines, semitones) }));
+    setTransposed((n) => n + semitones);
+  };
+
+  const hasChords = song.lines.some((line) => line.chords.length > 0);
 
   const saveChord = (name: string) => {
     if (!editing) return;
@@ -78,6 +90,37 @@ export const ChordsStep = () => {
           Click above any letter to add a chord, or click an empty line for instrumental chords. Click a
           chord to change or remove it, drag it (or focus it and use ← →) to move it.
         </p>
+        <div className="transpose-field" role="group" aria-label="Transpose chords">
+          <span>Transpose</span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={!hasChords}
+            onClick={() => transpose(-1)}
+            aria-label="Transpose down a semitone"
+            title="Down a semitone"
+          >
+            −1
+          </button>
+          <output className="transpose-amount" aria-live="polite">
+            {transposed > 0 ? `+${transposed}` : transposed}
+          </output>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={!hasChords}
+            onClick={() => transpose(1)}
+            aria-label="Transpose up a semitone"
+            title="Up a semitone"
+          >
+            +1
+          </button>
+          {transposed !== 0 && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => transpose(-transposed)}>
+              Reset
+            </button>
+          )}
+        </div>
         <label className="color-field">
           <span>Chord color</span>
           <input
